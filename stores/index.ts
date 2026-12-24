@@ -1,5 +1,23 @@
 import { acceptHMRUpdate, defineStore } from "pinia";
 
+export type NetworkProfile = {
+	id: string;
+	name: string;
+	config: Record<string, any>;
+	configStartEnable?: boolean;
+	configPath?: string;
+	cidrEnable?: boolean;
+	proxyForwardBySystem?: boolean;
+};
+
+export type ClientConfig = {
+	autoStart: boolean;
+	connectAfterStart: boolean;
+	enablePreventSleep: boolean;
+	enableNetCardMetric: boolean;
+	netCardMetricValue: number;
+};
+
 
 
 const store = defineStore("main", {
@@ -63,6 +81,7 @@ const store = defineStore("main", {
 			},
 			serverConfig: {
 				enableWhiteList: true, // 是否启用白名单
+				dhcp: true, // 是否自动分配虚拟网络 IP
 				relayAllPeerrpc: false, // 是否启用所有对等RPC
 				serverWhiteList: "", // 服务器流量转发白名单
 				// enableListener: true, // 是否启用监听
@@ -93,8 +112,19 @@ const store = defineStore("main", {
 			winipBcPid: 0,
 			winipBcStart: false,
 			latestTagName: "",
+			clientConfig: {
+				autoStart: false,
+				connectAfterStart: false,
+				enablePreventSleep: false,
+				enableNetCardMetric: true,
+				netCardMetricValue: 1
+			} as ClientConfig,
+			clientConfigMigrated: false,
 
-			gameList: [] as Array<{ name: string; exePath: string; id: string; coverImg?: string; showImg: string }> // 游戏列表
+			gameList: [] as Array<{ name: string; exePath: string; id: string; coverImg?: string; showImg: string }>, // 游戏列表
+			networkProfiles: [] as NetworkProfile[],
+			activeNetworkId: "",
+			multiNetworkMode: false
 		};
 	},
 	persist: {
@@ -166,6 +196,7 @@ const store = defineStore("main", {
 			"serverConfig.autoStart",
 			// 'serverConfig.enableListener',
 			"serverConfig.enableWhiteList",
+			"serverConfig.dhcp",
 			"serverConfig.relayAllPeerrpc",
 			"serverConfig.serverWhiteList",
 			"serverConfig.port",
@@ -190,8 +221,13 @@ const store = defineStore("main", {
 			"forceBindInput",
 			"forceBindFile",
 			"latestTagName",
+			"clientConfig",
+			"clientConfigMigrated",
 			
-			"gameList"
+			"gameList",
+			"networkProfiles",
+			"activeNetworkId",
+			"multiNetworkMode"
 		]
 		// // 除了这些，其他都要存下来
 		// omit: ["winipBcPid", "winipBcStart"]

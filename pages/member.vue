@@ -181,6 +181,19 @@
 		proxy: []
 	});
 
+	const networkRuntime = () => {
+		try {
+			return JSON.parse(localStorage.getItem("easytier.active-network-runtime") || "{}") as { rpcPort?: number };
+		} catch {
+			return {};
+		}
+	};
+
+	const queryNetwork = async (action: string, fallback: string) => {
+		const rpcPort = networkRuntime().rpcPort;
+		return rpcPort ? invoke<string>("get_network_cli", { rpc_port: rpcPort, action }) : invoke<string>(fallback);
+	};
+
 	const computedMember = computed(() => {
 		const localMember = data.member.find(member => member?.cost == "Local");
 		if (!localMember) return data.member;
@@ -339,7 +352,7 @@
 	let timer: number | null = null;
 
 	const listenOutput = async () => {
-		const [error, member] = await ATJ(invoke<string>("get_members_by_cli"));
+		const [error, member] = await ATJ(queryNetwork("members", "get_members_by_cli"));
 		if (error) {
 			data.member = [];
 			return "";
@@ -359,7 +372,7 @@
 			}
 			return;
 		}
-		const [errorConnections, connections] = await ATJ(invoke<string>("get_members_connections_cli"));
+		const [errorConnections, connections] = await ATJ(queryNetwork("connections", "get_members_connections_cli"));
 		const memberConnections: ConnectionsType[] = JSON.parse(connections) as ConnectionsType[];
 
 		if (errorConnections != "_EasytierGameCliFailedToGetConnections_") {
@@ -381,7 +394,7 @@
 	};
 
 	const getMembersProxy = async () => {
-		const [error, proxy] = await ATJ(invoke<string>("get_members_proxy"));
+		const [error, proxy] = await ATJ(queryNetwork("proxy", "get_members_proxy"));
 		if (error) {
 			data.proxy = [];
 			return "";

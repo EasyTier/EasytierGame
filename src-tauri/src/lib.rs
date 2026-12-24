@@ -3,12 +3,13 @@ use reqwest::{Client, Error};
 use serde::{Deserialize};
 // use std::collections::HashMap;
 use std::fs::{self, File};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Write};
 use std::os::windows::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::ptr;
 use std::sync::mpsc;
 use std::{path, thread};
+use std::net::TcpListener;
 use sysinfo::System;
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::Emitter;
@@ -31,6 +32,8 @@ use windows::Win32::System::Power::{
 
 use rand::Rng;
 use tokio::process::Command as tokioCommand;
+use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_SET_VALUE};
+use winreg::RegKey;
 
 #[tauri::command(rename_all = "snake_case")]
 fn get_network_adapter_guids() -> Vec<[String; 2]> {
@@ -567,6 +570,116 @@ fn run_command(app_handle: tauri::AppHandle, args: Vec<String>, is_server: Optio
     });
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct NetworkLaunch {
+    pid: u32,
+    rpc_port: u16,
+}
+
+/// 为每个联机网络分配独立 RPC 端口并启动 EasyTier。
+#[tauri::command(rename_all = "snake_case")]
+fn run_network_command(
+    app_handle: tauri::AppHandle,
+    args: Vec<String>,
+    network_id: String,
+) -> Result<NetworkLaunch, String> {
+    if network_id.is_empty()
+        || network_id.len() > 100
+        || !network_id
+            .chars()
+            .all(|value| value.is_ascii_alphanumeric() || value == '-' || value == '_')
+    {
+        return Err("网络标识无效".into());
+    }
+    if args.iter().any(|arg| arg == "-r" || arg == "--rpc-portal") {
+        return Err("RPC 端口由应用管理".into());
+    }
+    let reservation = TcpListener::bind("127.0.0.1:0").map_err(|error| error.to_string())?;
+    let rpc_port = reservation
+        .local_addr()
+        .map_err(|error| error.to_string())?
+        .port();
+    let core_path = get_tool_exe_path(r"\easytier\easytier-core.exe");
+    let mut command = Command::new(&core_path);
+    command
+        .args(&args)
+        .args(["--rpc-portal", &format!("127.0.0.1:{rpc_port}")])
+        .creation_flags(0x08000000)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    drop(reservation);
+    let mut child = command
+        .spawn()
+        .map_err(|error| format!("启动联机失败：{error}"))?;
+    let pid = child.id();
+    let stdout = child.stdout.take();
+    let stderr = child.stderr.take();
+    let app_stdout = app_handle.clone();
+    let app_stderr = app_handle.clone();
+    let output_id = network_id.clone();
+    let error_id = network_id.clone();
+    if let Some(stdout) = stdout {
+        thread::spawn(move || {
+            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                let _ = app_stdout.emit(
+                    "network-command-output",
+                    serde_json::json!({"network_id": output_id, "line": line}),
+                );
+            }
+        });
+    }
+    if let Some(stderr) = stderr {
+        thread::spawn(move || {
+            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                let _ = app_stderr.emit(
+                    "network-command-output",
+                    serde_json::json!({"network_id": error_id, "line": line}),
+                );
+            }
+        });
+    }
+    let app_exit = app_handle.clone();
+    let exit_id = network_id.clone();
+    thread::spawn(move || {
+        let code = child.wait().ok().and_then(|status| status.code());
+        let _ = app_exit.emit(
+            "network-process-exit",
+            serde_json::json!({"network_id": exit_id, "pid": pid, "code": code}),
+        );
+    });
+    Ok(NetworkLaunch { pid, rpc_port })
+}
+
+/// 按 RPC 端口查询指定联机网络的状态，避免多个网络共享默认 RPC。
+#[tauri::command(rename_all = "snake_case")]
+async fn get_network_cli(rpc_port: u16, action: String) -> Result<String, String> {
+    if rpc_port == 0 {
+        return Err("RPC 端口无效".into());
+    }
+    let cli_path = get_tool_exe_path(r"\easytier\easytier-cli.exe");
+    let args: Vec<&str> = match action.as_str() {
+        "members" => vec!["-o", "json", "peer", "list"],
+        "connections" => vec!["-v", "-o", "json", "peer"],
+        "proxy" => vec!["-o", "json", "proxy"],
+        "route" => vec!["-o", "json", "route"],
+        _ => return Err("不支持的网络查询类型".into()),
+    };
+    match tokioCommand::new(&cli_path)
+        .args(["-p", &format!("127.0.0.1:{rpc_port}")])
+        .args(args)
+        .creation_flags(0x08000000)
+        .output()
+        .await
+    {
+        Ok(output) if output.status.success() => {
+            Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+        }
+        Ok(output) => Err(String::from_utf8_lossy(&output.stderr).trim().to_string()),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
 #[tauri::command(rename_all = "snake_case")]
 fn stop_command(child_id: u32) {
     if child_id != 0 {
@@ -668,14 +781,17 @@ fn get_exe_directory() -> Vec<String> {
 fn spawn_autostart(enabled: bool) {
     let (tx, rx) = mpsc::channel();
 
-    thread::spawn(move || match autostart(enabled) {
-        Ok(_) => {
-            let _ = tx.send(true);
+    thread::spawn(move || {
+        // 三种启动入口互相独立，单个入口失败时继续配置其他入口。
+        let task_result = autostart(enabled);
+        let registry_result = registry_autostart(enabled);
+        if let Err(error) = task_result {
+            log::error!("计划任务开机自启配置失败: {}", error);
         }
-        Err(e) => {
-            log::error!("Error: {}", e);
-            let _ = tx.send(false);
+        if let Err(error) = registry_result {
+            log::error!("注册表开机自启配置失败: {}", error);
         }
+        let _ = tx.send(true);
     });
 
     match rx.recv() {
@@ -719,16 +835,74 @@ fn autostart_enabled() -> Result<bool, Box<dyn std::error::Error>> {
 
 #[tauri::command]
 fn autostart_is_enabled() -> bool {
-    match autostart_enabled() {
-        Ok(enabled) => {
-            // println!("autostart enabled: {}", enabled);
-            return enabled;
-        }
-        Err(_e) => {
-            // log::error!("autostart enabled: false -> {}", e);
-            return false;
-        }
+    // 任意一个入口仍然存在，就认为开机自启已启用。
+    autostart_enabled().unwrap_or(false) || registry_autostart_enabled()
+}
+
+const AUTOSTART_REGISTRY_PATH: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+const AUTOSTART_REGISTRY_ONCE_PATH: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce";
+const AUTOSTART_REGISTRY_VALUE: &str = "EasytierGame";
+
+// 更新单个注册表启动项。RunOnce 会在成功启动后由 Windows 自动移除。
+fn update_registry_autostart_value(
+    root: &RegKey,
+    path: &str,
+    enabled: bool,
+    command: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    if enabled {
+        let (key, _) = root.create_subkey(path)?;
+        key.set_value(AUTOSTART_REGISTRY_VALUE, &command)?;
+        return Ok(());
     }
+
+    let key = match root.open_subkey_with_flags(path, KEY_SET_VALUE) {
+        Ok(key) => key,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(Box::new(error)),
+    };
+    match key.delete_value(AUTOSTART_REGISTRY_VALUE) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(Box::new(error)),
+    }
+}
+
+// 同时维护 HKLM Run 和 HKCU RunOnce 两个注册表入口。
+fn registry_autostart(enabled: bool) -> Result<(), Box<dyn std::error::Error>> {
+    let executable = std::env::current_exe()?;
+    let command = format!("\"{}\" --task-auto-start", executable.display());
+    let mut errors = Vec::new();
+
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    if let Err(error) = update_registry_autostart_value(&hklm, AUTOSTART_REGISTRY_PATH, enabled, &command) {
+        errors.push(format!("HKLM Run: {}", error));
+    }
+
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    if let Err(error) = update_registry_autostart_value(&hkcu, AUTOSTART_REGISTRY_ONCE_PATH, enabled, &command) {
+        errors.push(format!("HKCU RunOnce: {}", error));
+    }
+
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(std::io::Error::new(ErrorKind::Other, errors.join("; ")).into())
+    }
+}
+
+fn registry_value_exists(root: &RegKey, path: &str) -> bool {
+    root.open_subkey(path)
+        .ok()
+        .and_then(|key| key.get_value::<String, _>(AUTOSTART_REGISTRY_VALUE).ok())
+        .is_some()
+}
+
+fn registry_autostart_enabled() -> bool {
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    registry_value_exists(&hklm, AUTOSTART_REGISTRY_PATH)
+        || registry_value_exists(&hkcu, AUTOSTART_REGISTRY_ONCE_PATH)
 }
 
 // 新增辅助函数
@@ -950,6 +1124,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             run_command,
+            run_network_command,
+            get_network_cli,
             stop_command,
             get_core_version,
             fetch_easytier_list,

@@ -1,5 +1,63 @@
 <template>
 	<div class="flex h-full flex-col items-start overflow-auto px-[25px]">
+		<div class="multi-network-setting">
+			<ElTag
+				size="small"
+				type="warning"
+			>
+				模式
+			</ElTag>
+			<ElCheckbox v-model="mainStore.multiNetworkMode">启用多网络模式</ElCheckbox>
+			<ElTooltip content="关闭时保持旧版单网络界面。开启后可以同时启动多个独立联机网络">
+				<ElIcon><QuestionFilled /></ElIcon>
+			</ElTooltip>
+		</div>
+		<ElText
+			size="small"
+			type="info"
+			class="!mt-[6px] !font-semibold"
+		>
+			客户端设置
+		</ElText>
+		<div><ElCheckbox v-model="mainStore.clientConfig.connectAfterStart">软件启动后自动启动联机</ElCheckbox></div>
+		<div><ElCheckbox v-model="mainStore.clientConfig.enablePreventSleep">防止系统休眠(比如:屏幕会一直亮着)</ElCheckbox></div>
+		<div class="flex items-center gap-[10px]">
+			<ElCheckbox v-model="mainStore.clientConfig.enableNetCardMetric">自定义虚拟网卡优先级</ElCheckbox>
+			<ElInputNumber
+				controls-position="right"
+				:min="1"
+				:value-on-clear="1"
+				:max="9999"
+				:step="1"
+				:precision="0"
+				size="small"
+				v-model="mainStore.clientConfig.netCardMetricValue"
+				placeholder="请输入优先级"
+			/>
+			<ElTooltip content="数值越小，优先级越高">
+				<ElIcon><QuestionFilled /></ElIcon>
+			</ElTooltip>
+		</div>
+		<div class="flex flex-nowrap items-center gap-[15px]">
+			<ElCheckbox v-model="mainStore.createConfigInEasytier">自动生成联机配置文件</ElCheckbox>
+			<ElTooltip content="单网络生成 easytier/config.json，多网络额外生成 easytier/config/networks/ 下的配置文件">
+				<ElIcon><QuestionFilled /></ElIcon>
+			</ElTooltip>
+			<ElButton
+				@click="openConfigJsonDir"
+				size="small"
+			>
+				打开配置目录
+			</ElButton>
+		</div>
+		<ElDivider />
+		<ElText
+			size="small"
+			type="info"
+			class="!font-semibold"
+		>
+			当前网络设置
+		</ElText>
 		<div class="flex flex-nowrap items-center gap-[15px]">
 			<div class="flex flex-nowrap items-center gap-[5px]">
 				<ElCheckbox v-model="mainStore.config.enableCustomProtocol">直连(P2P)优先使用传输协议</ElCheckbox>
@@ -26,17 +84,6 @@
 		<div>
 			<ElCheckbox v-model="mainStore.config.relayAllPeerrpc">帮助他人建立直连(P2P)连接</ElCheckbox>
 		</div>
-		<div><ElCheckbox v-model="mainStore.config.connectAfterStart">软件启动后，自动"启动联机"(搭配开机自启，无感联机)</ElCheckbox></div>
-		<div class="flex flex-nowrap items-center gap-[15px]">
-			<ElCheckbox v-model="mainStore.createConfigInEasytier">自动生成界面配置文件easytier/config.json</ElCheckbox>
-			<ElButton
-				@click="openConfigJsonDir"
-				size="small"
-			>
-				打开config.json目录
-			</ElButton>
-		</div>
-		<div><ElCheckbox v-model="mainStore.config.enablePreventSleep">防止系统休眠(比如:屏幕会一直亮着)</ElCheckbox></div>
 		<div class="flex flex-nowrap items-center gap-[5px]">
 			<ElCheckbox v-model="mainStore.config.enableUdpBroadcastRelay">Windows UDP 广播中继</ElCheckbox>
 			<ElTooltip
@@ -132,65 +179,6 @@
 			</ElTooltip>
 		</div>
 		<div class="flex items-center gap-[10px]">
-			<ElText
-				class="flex-shrink-0"
-				size="small"
-			>
-				监听端口
-			</ElText>
-			<ElInput
-				:disabled="mainStore.config.disbleListenner || mainStore.config.enableCustomListener"
-				size="small"
-				:maxlength="10"
-				v-model="mainStore.config.port"
-				placeholder="请输入端口号"
-			/>
-		</div>
-		<div class="flex items-center gap-[10px]">
-			<ElCheckbox
-				:disabled="mainStore.config.disbleListenner"
-				v-model="mainStore.config.enableCustomListener"
-			>
-				自定义监听地址
-			</ElCheckbox>
-			<ElButton
-				size="small"
-				:disabled="mainStore.config.disbleListenner"
-				@click="handleListenerDialog"
-			>
-				填写
-			</ElButton>
-			<ElDialog
-				width="95%"
-				top="10px"
-				append-to-body
-				:z-index="10"
-				class="!mb-0"
-				v-model="listenerDialogData.visible"
-				:close-on-press-escape="false"
-				:close-on-click-modal="false"
-				title="自定义监听地址"
-			>
-				<ElInput
-					type="textarea"
-					:rows="8"
-					placeholder="请输入监听地址一行一个"
-					v-model="mainStore.config.customListenerData"
-				></ElInput>
-				<template #footer>
-					<div class="text-right">
-						<ElButton
-							size="default"
-							@click="handleFinishInputListener"
-							type="primary"
-						>
-							确定
-						</ElButton>
-					</div>
-				</template>
-			</ElDialog>
-		</div>
-		<div class="flex items-center gap-[10px]">
 			<ElCheckbox v-model="mainStore.config.enablePortForward">端口转发</ElCheckbox>
 			<ElTooltip
 				:disabled="mainStore.config.enablePortForward"
@@ -258,23 +246,6 @@
 				v-model="mainStore.config.devNameValue"
 				placeholder="请输入虚拟网卡名称"
 			/>
-		</div>
-		<div class="flex items-center gap-[10px]">
-			<ElCheckbox v-model="mainStore.config.enableNetCardMetric">自定义虚拟网卡优先级</ElCheckbox>
-			<ElInputNumber
-				controls-position="right"
-				:min="1"
-				:value-on-clear="1"
-				:max="9999"
-				:step="1"
-				:precision="0"
-				size="small"
-				v-model="mainStore.config.netCardMetricValue"
-				placeholder="请输入优先级"
-			/>
-			<ElTooltip content="数值越小，优先级越高">
-				<ElIcon><QuestionFilled /></ElIcon>
-			</ElTooltip>
 		</div>
 		<div>
 			<ElText
@@ -415,11 +386,6 @@
 	import { invoke } from "@tauri-apps/api/core";
 
 	const protocols = supportProtocols();
-	const listenerDialogData = reactive<{ [key: string]: any }>({
-		visible: false,
-		loading: false
-	});
-
 	const portForwardDialogData = reactive<{ [key: string]: any }>({
 		visible: false,
 		loading: false
@@ -427,14 +393,6 @@
 
 	const handlePortForwardDialog = () => {
 		portForwardDialogData.visible = true;
-	};
-
-	const handleListenerDialog = () => {
-		listenerDialogData.visible = true;
-	};
-
-	const handleFinishInputListener = async () => {
-		listenerDialogData.visible = false;
 	};
 
 	const handleFinishInputPortForward = async () => {
@@ -459,12 +417,17 @@
 
 	const openConfigJsonDir = async () => {
 		const resourceDir = await getResourceDir();
-		const easytierDir = await join(resourceDir, "easytier/");
-		const isExists = await exists("easytier/", { baseDir: BaseDirectory.Resource });
+		const configDir = await join(resourceDir, "easytier/config/");
+		const isExists = await exists("easytier/config/", { baseDir: BaseDirectory.Resource });
 		if (isExists) {
-			await Command.create("explorer", [easytierDir]).execute();
+			const targetRelativePath = mainStore.multiNetworkMode && mainStore.activeNetworkId
+				? `easytier/config/networks/${mainStore.activeNetworkId}.json`
+				: import.meta.env.VITE_CONFIG_FILE_NAME;
+			const targetPath = await join(resourceDir, targetRelativePath);
+			const targetExists = await exists(targetRelativePath, { baseDir: BaseDirectory.Resource });
+			await Command.create("explorer", [targetExists ? `/select,${targetPath}` : configDir]).execute();
 		} else {
-			ElMessage.error("config.json的目录不存在");
+			ElMessage.error("配置目录不存在");
 		}
 	};
 

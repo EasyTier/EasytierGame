@@ -1,4 +1,5 @@
 <template>
+	<div class="index-content flex min-h-0 flex-1 flex-col overflow-auto">
 	<ElForm
 		size="small"
 		label-position="top"
@@ -10,19 +11,88 @@
 			class="full-label"
 		>
 			<template #label>
-				<div class="flex flex-nowrap items-center gap-[0_5px]">
-					<div class="flex flex-nowrap items-center gap-[5px]">
-						<div>服务器</div>
-						<ElTooltip content="服务器是什么协议，中转就是什么协议">
-							<ElIcon><QuestionFilled /></ElIcon>
-						</ElTooltip>
+				<div class="header-status-row flex flex-wrap items-center gap-[0_5px]">
+					<div
+						v-if="!mainStore.multiNetworkMode"
+						class="server-label"
+					>
+						服务器
 					</div>
-					<div class="h-[fit-content]">-</div>
+<div
+						v-if="mainStore.multiNetworkMode"
+						class="network-inline"
+					>
+						<ElSelect
+							:model-value="activeNetworkId"
+							size="small"
+							placeholder="网络"
+							@change="selectNetwork"
+						>
+							<ElOption
+								v-for="profile in mainStore.networkProfiles"
+								:key="profile.id"
+								:label="profile.name"
+								:value="profile.id"
+							>
+								<div class="flex items-center gap-[4px]">
+									<span>{{ profile.name }}</span>
+									<ElTag
+										size="small"
+										:type="networkRuntimes[profile.id]?.status === 'running' ? 'success' : 'info'"
+									>
+										{{ networkRuntimes[profile.id]?.status === "running" ? "运行中" : "已停止" }}
+									</ElTag>
+								</div>
+							</ElOption>
+						</ElSelect>
+						<ElDropdown
+							trigger="click"
+							@command="handleNetworkCommand"
+						>
+							<ElButton
+								class="network-menu-button"
+								size="small"
+								:icon="MoreFilled"
+								title="网络操作"
+								aria-label="网络操作"
+							></ElButton>
+							<template #dropdown>
+								<ElDropdownMenu>
+									<ElDropdownItem
+										command="create"
+										:icon="CirclePlusFilled"
+									>
+										新增
+									</ElDropdownItem>
+									<ElDropdownItem
+										command="rename"
+										:icon="Edit"
+									>
+										重命名
+									</ElDropdownItem>
+									<ElDropdownItem
+										command="delete"
+										:icon="Delete"
+										:disabled="mainStore.networkProfiles.length <= 1"
+										divided
+									>
+										删除
+									</ElDropdownItem>
+								</ElDropdownMenu>
+							</template>
+						</ElDropdown>
+					</div>
+					<div
+						v-if="!mainStore.multiNetworkMode"
+						class="h-[fit-content]"
+					>
+						-
+					</div>
 					<ElTag
 						effect="dark"
 						:type="data.isSuccessGetIp ? 'success' : 'info'"
 					>
-						{{ data.isSuccessGetIp ? "联机成功" : data.isStart && !data.isSuccessGetIp ? "联机中" : "未联机" }}
+						{{ data.isSuccessGetIp ? "联机成功" : activeNetworkRunning && !data.isSuccessGetIp ? "联机中" : "未联机" }}
 					</ElTag>
 					<ElButton
 						v-if="!data.coreVersion"
@@ -32,14 +102,14 @@
 					</ElButton>
 					<div
 						v-else
-						class="flex-1 truncate !leading-[1em]"
+						class="network-version truncate !leading-[1em]"
 					>
-						<ElTooltip :content="`内核版本:${data.coreVersion}(不是软件的版本)`">
+						<ElTooltip :content="`内核版本:${data.coreVersionFull}(不是软件的版本)`">
 							<ElTag
 								size="small"
 								type="info"
 							>
-								{{ data.coreVersion }}
+								{{ coreVersionDisplay }}
 							</ElTag>
 						</ElTooltip>
 					</div>
@@ -52,8 +122,8 @@
 							value="N"
 						>
 							<ElButton
-								class="ml-auto mr-[3px]"
-								:disabled="data.isStart || listenObj.server_thread_id.value"
+								class="core-management-button ml-auto mr-[3px]"
+								:disabled="activeNetworkRunning || listenObj.server_thread_id.value"
 								@click.stop="handleCoreManagement"
 								:loading="data.update"
 								type="primary"
@@ -251,7 +321,7 @@
 				<ElInput
 					maxlength="100"
 					:readonly="mainStore.config.dhcp"
-					:placeholder="data.isStart && mainStore.config.dhcp ? '等待动态分配IP...' : '例如: 10.126.126.1'"
+					:placeholder="activeNetworkRunning && mainStore.config.dhcp ? '等待动态分配IP...' : '例如: 10.126.126.1'"
 					v-model="mainStore.config.ipv4"
 				>
 					<template #prefix>
@@ -285,11 +355,11 @@
 					trigger="click"
 					size="default"
 					placement="right-end"
-					:type="!data.isStart ? 'primary' : 'danger'"
-					:disabled="data.startLoading || !data.coreVersion || data.update"
+					:type="!activeNetworkRunning ? 'primary' : 'danger'"
+					:disabled="activeNetworkStarting || !data.coreVersion || data.update"
 					@click="handleConnection"
 				>
-					{{ !data.isStart ? "启动联机" : "停止联机" }}
+					{{ !activeNetworkRunning ? "启动联机" : "停止联机" }}
 					<template #dropdown>
 						<ElDropdownMenu>
 							<ElDropdownItem
@@ -308,7 +378,7 @@
 							<ElDropdownItem
 								:icon="Tools"
 								command="toml"
-								:disabled="data.isStart"
+								:disabled="activeNetworkRunning"
 							>
 								使用外部配置文件
 							</ElDropdownItem>
@@ -406,7 +476,7 @@
 			>
 				<ElCheckbox
 					@change="handleAutoStartByTask"
-					:model-value="mainStore.config.autoStart"
+					:model-value="mainStore.clientConfig.autoStart"
 					size="small"
 				>
 					开机自启
@@ -472,6 +542,7 @@
 			</div>
 		</div>
 	</div>
+	</div>
 	<ElDialog
 		width="95%"
 		top="10px"
@@ -483,7 +554,7 @@
 		title="内核管理"
 	>
 		<div>
-			<ElText>当前版本: {{ data.coreVersion || "-" }}</ElText>
+						<ElText>当前版本: {{ data.coreVersionFull || data.coreVersion || "-" }}</ElText>
 			<div v-if="data.update">
 				<ElProgress :percentage="progress"></ElProgress>
 			</div>
@@ -772,6 +843,8 @@
 	import {
 		QuestionFilled,
 		Delete,
+		Edit,
+		MoreFilled,
 		List,
 		CirclePlusFilled,
 		Setting,
@@ -786,11 +859,11 @@
 		Platform,
 		SwitchFilled
 	} from "@element-plus/icons-vue";
-	import { reactive, onBeforeUnmount, onMounted, ref, toRaw, computed } from "vue";
+	import { reactive, onBeforeUnmount, onMounted, ref, toRaw, computed, watch } from "vue";
 	import { useTray, setTrayRunState, setTrayTooltip, checkNewVersion, hasNewVersion } from "~/composables/tray";
 	import { getMatches } from "@tauri-apps/plugin-cli";
 	import { initStartWinIpBroadcast } from "~/composables/netcard";
-	import useMainStore from "@/stores/index";
+	import useMainStore, { type NetworkProfile } from "@/stores/index";
 	import { ElMessage, ElMessageBox, ElTooltip } from "element-plus";
 	import { getCurrentWindow, PhysicalSize, type Window } from "@tauri-apps/api/window";
 	import { getAllWebviewWindows, WebviewWindow } from "@tauri-apps/api/webviewWindow";
@@ -807,18 +880,19 @@
 
 	let is_close = false;
 	const publicPeersLink = import.meta.env.VITE_PUBLIC_PEERS_URL;
+	const mainStore = useMainStore();
 	const tray = await useTray(
 		true,
 		async () => {
 			is_close = true;
-			await invoke("stop_command", { child_id: listenObj.thread_id || 0 });
+			await stopAllNetworks();
 			await invoke("stop_command", { child_id: data.winipBcPid || 0 });
 			await invoke("stop_command", { child_id: listenObj.server_thread_id.value || 0 });
 			await stopPreventSleep(); //关闭防休眠
 		},
 		async () => {
 			await handleConnection();
-			return data.isStart;
+			return activeNetworkRunning.value;
 		},
 		async () => {
 			await handleReconnect();
@@ -827,8 +901,6 @@
 			await handleShowPublicServersDialog();
 		}
 	);
-
-	const mainStore = useMainStore();
 
 	const protocols = supportProtocols();
 	const data = reactive({
@@ -848,12 +920,358 @@
 		update: false,
 		releaseList: [[]],
 		coreVersion: "-",
+		coreVersionFull: "-",
 		isSuccessGetIp: false,
 		startLoading: false,
 		isStart: false,
 		connectionSuccess: false,
 		configJsonSeverUrl: [] // 本地保存一次，用于回填config.json
 	});
+
+	type NetworkRuntime = {
+		pid: number;
+		rpcPort: number;
+		status: "starting" | "running" | "stopped" | "error";
+		ipv4: string;
+		log: string;
+		error: string;
+		timer?: number;
+	};
+
+	const activeNetworkId = ref("");
+	const switchingNetwork = ref(false);
+	const networkRuntimes = reactive<Record<string, NetworkRuntime>>({});
+	const activeNetworkRunning = computed(() => {
+		const status = networkRuntimes[activeNetworkId.value]?.status;
+		return status === "starting" || status === "running";
+	});
+	const activeNetworkStarting = computed(() => networkRuntimes[activeNetworkId.value]?.status === "starting");
+	const cloneConfig = (value: unknown) => JSON.parse(JSON.stringify(toRaw(value)));
+	const clientConfigKeys = ["autoStart", "connectAfterStart", "enablePreventSleep", "enableNetCardMetric", "netCardMetricValue"];
+	const cloneNetworkConfig = (value: unknown) => {
+		const config = cloneConfig(value) as Record<string, any>;
+		for (const key of clientConfigKeys) delete config[key];
+		return config;
+	};
+	const activeNetworkConfig = (profile: NetworkProfile) => ({
+		...cloneNetworkConfig(profile.config),
+		autoStart: mainStore.clientConfig.autoStart,
+		connectAfterStart: mainStore.clientConfig.connectAfterStart,
+		enablePreventSleep: mainStore.clientConfig.enablePreventSleep,
+		enableNetCardMetric: mainStore.clientConfig.enableNetCardMetric,
+		netCardMetricValue: mainStore.clientConfig.netCardMetricValue
+	});
+	const profileById = (id: string) => mainStore.networkProfiles.find(profile => profile.id === id);
+	const networkSettings = () => ({
+		configStartEnable: mainStore.configStartEnable,
+		configPath: mainStore.configPath,
+		cidrEnable: mainStore.cidrEnable,
+		proxyForwardBySystem: mainStore.proxyForwardBySystem
+	});
+	const profileSettings = (profile: NetworkProfile) => ({
+		configStartEnable: profile.configStartEnable ?? false,
+		configPath: profile.configPath ?? "",
+		cidrEnable: profile.cidrEnable ?? false,
+		proxyForwardBySystem: profile.proxyForwardBySystem ?? false
+	});
+	// 多网络模式下为重复的虚拟网卡名称追加稳定短标识，避免 Windows 网卡名称冲突。
+	const getNetworkDeviceName = () => {
+		const requestedName = String(mainStore.config.devNameValue || "").trim();
+		if (!mainStore.multiNetworkMode || !mainStore.config.devName || !requestedName) return requestedName;
+		const sameNames = mainStore.networkProfiles.filter(profile => {
+			const config = profile.config || {};
+			return Boolean(config.devName) && String(config.devNameValue || "").trim() === requestedName;
+		}).length;
+		if (sameNames <= 1) return requestedName;
+		const suffix = activeNetworkId.value.replace(/^network-/, "").replace(/[^a-zA-Z0-9]/g, "").slice(0, 6);
+		return `${requestedName}-${suffix}`;
+	};
+
+	const migrateClientConfig = () => {
+		if (mainStore.clientConfigMigrated) return;
+		mainStore.clientConfig = {
+			...mainStore.clientConfig,
+			autoStart: Boolean(mainStore.config.autoStart),
+			connectAfterStart: Boolean(mainStore.config.connectAfterStart),
+			enablePreventSleep: Boolean(mainStore.config.enablePreventSleep),
+			enableNetCardMetric: Boolean(mainStore.config.enableNetCardMetric),
+			netCardMetricValue: Number(mainStore.config.netCardMetricValue) || 1
+		};
+		mainStore.clientConfigMigrated = true;
+	};
+
+	const initializeNetworkProfiles = () => {
+		migrateClientConfig();
+		const legacySettings = networkSettings();
+		if (!Array.isArray(mainStore.networkProfiles) || mainStore.networkProfiles.length <= 0) {
+			const id = "network-" + crypto.randomUUID();
+			mainStore.networkProfiles = [{
+				id,
+				name: mainStore.config.networkName || "配置1",
+				config: cloneNetworkConfig(mainStore.config),
+				...legacySettings
+			}];
+			mainStore.activeNetworkId = id;
+		}
+		const selectedId = mainStore.activeNetworkId || mainStore.networkProfiles[0].id;
+		mainStore.networkProfiles.forEach(profile => {
+			profile.config = cloneNetworkConfig(profile.config);
+			if (profile.configStartEnable === undefined) profile.configStartEnable = profile.id === selectedId ? legacySettings.configStartEnable : false;
+			if (profile.configPath === undefined) profile.configPath = profile.id === selectedId ? legacySettings.configPath : "";
+			if (profile.cidrEnable === undefined) profile.cidrEnable = profile.id === selectedId ? legacySettings.cidrEnable : false;
+			if (profile.proxyForwardBySystem === undefined) profile.proxyForwardBySystem = profile.id === selectedId ? legacySettings.proxyForwardBySystem : false;
+		});
+		const selected = profileById(selectedId) || mainStore.networkProfiles[0];
+		activeNetworkId.value = selected.id;
+		mainStore.activeNetworkId = selected.id;
+		switchingNetwork.value = true;
+		mainStore.$patch({ config: activeNetworkConfig(selected), ...profileSettings(selected) });
+		switchingNetwork.value = false;
+	};
+
+	const saveActiveProfile = () => {
+		if (switchingNetwork.value || !activeNetworkId.value) return;
+		const profile = profileById(activeNetworkId.value);
+		if (profile) {
+			profile.config = cloneNetworkConfig(mainStore.config);
+			Object.assign(profile, networkSettings());
+			updateConfigJsonBounce(data.configJsonSeverUrl);
+		}
+	};
+
+	const syncActiveRuntimeView = () => {
+		const runtime = networkRuntimes[activeNetworkId.value];
+		data.isStart = runtime?.status === "starting" || runtime?.status === "running";
+		data.startLoading = runtime?.status === "starting";
+		data.isSuccessGetIp = Boolean(runtime?.ipv4);
+		data.log = runtime?.log || "";
+		if (runtime?.ipv4 && mainStore.config.dhcp) mainStore.config.ipv4 = runtime.ipv4;
+	};
+
+	const syncTrayRunState = async () => {
+		const anyRunning = Object.values(networkRuntimes).some(item => item.status === "starting" || item.status === "running");
+		await setTrayRunState(tray, anyRunning);
+		await setTrayTooltip(tray, anyRunning ? "有联机网络运行中" : undefined);
+	};
+
+	const pollNetwork = (id: string) => {
+		const runtime = networkRuntimes[id];
+		if (!runtime || runtime.timer) return;
+		runtime.timer = window.setInterval(async () => {
+			const current = networkRuntimes[id];
+			if (!current || (current.status !== "starting" && current.status !== "running")) return;
+			try {
+				const raw = await invoke<string>("get_network_cli", { rpc_port: current.rpcPort, action: "members" });
+				const members = JSON.parse(raw || "[]") as Array<{ cost?: string; ipv4?: string }>;
+				const local = members.find(member => String(member.cost).toLowerCase() === "local");
+				current.status = "running";
+				current.ipv4 = local?.ipv4 || current.ipv4;
+				if (local?.ipv4) {
+					await setTrayRunState(tray, true);
+					await setTrayTooltip(tray, "有联机网络运行中");
+				}
+				if (id === activeNetworkId.value) syncActiveRuntimeView();
+			} catch {
+				// RPC 尚未就绪时保留启动状态，避免短暂失败导致网络被误判为停止。
+			}
+		}, 1000);
+	};
+
+	const stopNetwork = async (id: string) => {
+		const runtime = networkRuntimes[id];
+		if (!runtime) return;
+		if (runtime.timer) {
+			clearInterval(runtime.timer);
+			runtime.timer = undefined;
+		}
+		if (runtime.pid) await invoke("stop_command", { child_id: runtime.pid });
+		runtime.status = "stopped";
+		runtime.pid = 0;
+		runtime.rpcPort = 0;
+		runtime.ipv4 = "";
+		if (id === activeNetworkId.value) {
+			data.isStart = false;
+			data.isSuccessGetIp = false;
+			data.startLoading = false;
+			data.log = "";
+			if (mainStore.config.dhcp) mainStore.config.ipv4 = "";
+			await syncTrayRunState();
+		}
+	};
+
+	const stopAllNetworks = async () => {
+		await Promise.all(Object.keys(networkRuntimes).map(id => stopNetwork(id)));
+		await syncTrayRunState();
+	};
+
+	const stopInactiveNetworks = async () => {
+		await Promise.all(
+			Object.keys(networkRuntimes)
+				.filter(id => id !== activeNetworkId.value)
+				.map(id => stopNetwork(id))
+		);
+		syncActiveRuntimeView();
+		await syncTrayRunState();
+	};
+
+	const startActiveNetwork = async () => {
+		const id = activeNetworkId.value;
+		if (!id) return;
+		const existing = networkRuntimes[id];
+		if (existing?.status === "starting" || existing?.status === "running") return;
+		const args = await getArgs();
+		if (!args.length) return;
+		const runtime: NetworkRuntime = {
+			pid: 0,
+			rpcPort: 0,
+			status: "starting",
+			ipv4: "",
+			log: "",
+			error: ""
+		};
+		networkRuntimes[id] = runtime;
+		syncActiveRuntimeView();
+		try {
+			const result = await invoke<{ pid: number; rpcPort: number }>("run_network_command", {
+				args,
+				network_id: id
+			});
+			runtime.pid = result.pid;
+			runtime.rpcPort = result.rpcPort;
+			pollNetwork(id);
+			await setTrayRunState(tray, true);
+			await setTrayTooltip(tray, "请求联机中...");
+		} catch (error) {
+			runtime.status = "error";
+			runtime.error = String(error);
+			data.log = runtime.error;
+			data.startLoading = false;
+			ElMessage.error(runtime.error);
+		}
+	};
+
+	const selectNetwork = async (id: string) => {
+		if (id === activeNetworkId.value) return;
+		const profile = profileById(id);
+		if (!profile) return;
+		saveActiveProfile();
+		switchingNetwork.value = true;
+		activeNetworkId.value = id;
+		mainStore.activeNetworkId = id;
+		mainStore.$patch({ config: activeNetworkConfig(profile), ...profileSettings(profile) });
+		await nextTick();
+		switchingNetwork.value = false;
+		syncActiveRuntimeView();
+	};
+
+	const createNetwork = async () => {
+		try {
+			const result = await ElMessageBox.prompt("请输入网络名称", "新建联机网络", {
+				confirmButtonText: "创建",
+				cancelButtonText: "取消",
+				inputValue: "配置" + (mainStore.networkProfiles.length + 1),
+				inputValidator: value => Boolean(value?.trim()) || "网络名称不能为空"
+			});
+			saveActiveProfile();
+			const id = "network-" + crypto.randomUUID();
+			const config = cloneNetworkConfig(mainStore.config);
+			config.networkName = "";
+			config.networkPassword = "";
+			config.ipv4 = "";
+			mainStore.networkProfiles.push({ id, name: result.value.trim(), config, ...networkSettings() });
+			await selectNetwork(id);
+			ElMessage.success("已创建联机网络");
+		} catch {
+			// 用户取消创建时保持当前网络。
+		}
+	};
+
+	const renameActiveNetwork = async () => {
+		const profile = profileById(activeNetworkId.value);
+		if (!profile) return;
+		try {
+			const result = await ElMessageBox.prompt("请输入新的网络名称", "重命名网络", {
+				confirmButtonText: "保存",
+				cancelButtonText: "取消",
+				inputValue: profile.name,
+				inputValidator: value => Boolean(value?.trim()) || "网络名称不能为空"
+			});
+			profile.name = result.value.trim();
+			updateConfigJsonBounce(data.configJsonSeverUrl);
+			ElMessage.success("网络名称已更新");
+		} catch {
+			// 用户取消重命名时保持原名称。
+		}
+	};
+
+	const removeActiveNetwork = async () => {
+		if (mainStore.networkProfiles.length <= 1) {
+			ElMessage.warning("至少保留一个联机网络");
+			return;
+		}
+		try {
+			await ElMessageBox.confirm("删除当前网络配置？运行中的网络会先断开。", "删除网络", {
+				confirmButtonText: "删除",
+				cancelButtonText: "取消",
+				type: "warning"
+			});
+			const id = activeNetworkId.value;
+			await stopNetwork(id);
+			mainStore.networkProfiles = mainStore.networkProfiles.filter(profile => profile.id !== id);
+			const next = mainStore.networkProfiles[0];
+			await selectNetwork(next.id);
+		} catch {
+			// 用户取消删除时保持当前网络。
+		}
+	};
+
+	const handleNetworkCommand = async (command: string | number | object) => {
+		if (command === "create") await createNetwork();
+		if (command === "rename") await renameActiveNetwork();
+		if (command === "delete") await removeActiveNetwork();
+	};
+
+	watch(
+		() => mainStore.config,
+		() => saveActiveProfile(),
+		{ deep: true }
+	);
+
+	watch(
+		() => [mainStore.configStartEnable, mainStore.configPath, mainStore.cidrEnable, mainStore.proxyForwardBySystem],
+		() => saveActiveProfile()
+	);
+
+	watch(
+		() => mainStore.multiNetworkMode,
+		async (enabled, previous) => {
+			if (previous && !enabled) await stopInactiveNetworks();
+			syncActiveRuntimeView();
+		}
+	);
+
+	let unlistenNetworkOutput: UnlistenFn | null = null;
+	let unlistenNetworkExit: UnlistenFn | null = null;
+	const listenNetworkEvents = async () => {
+		unlistenNetworkOutput = await listen<{ network_id: string; line: string }>("network-command-output", event => {
+			const runtime = networkRuntimes[event.payload.network_id];
+			if (!runtime) return;
+			runtime.log = (runtime.log + event.payload.line + "\n").split("\n").slice(-1001).join("\n");
+			if (runtime.status === "starting") runtime.status = "running";
+			if (event.payload.network_id === activeNetworkId.value) syncActiveRuntimeView();
+		});
+		unlistenNetworkExit = await listen<{ network_id: string; pid: number; code: number | null }>("network-process-exit", event => {
+			const runtime = networkRuntimes[event.payload.network_id];
+			if (!runtime || (runtime.pid !== 0 && runtime.pid !== event.payload.pid)) return;
+			runtime.pid = event.payload.pid;
+			if (runtime.timer) clearInterval(runtime.timer);
+			runtime.timer = undefined;
+			runtime.status = event.payload.code === 0 ? "stopped" : "error";
+			runtime.error = event.payload.code === 0 ? "" : "内核已退出，代码 " + event.payload.code;
+			if (event.payload.network_id === activeNetworkId.value && mainStore.config.dhcp) mainStore.config.ipv4 = "";
+			if (event.payload.network_id === activeNetworkId.value) syncActiveRuntimeView();
+		});
+	};
 
 	const configStart = reactive<{ list: Array<{ path: string; name: string }>; [key: string]: any }>({
 		visible: false,
@@ -926,7 +1344,7 @@
 					ElMessage.error("没有IPV4地址，无法复制");
 					return;
 				}
-				if (data.isStart || !mainStore.config.dhcp) {
+				if (activeNetworkRunning.value || !mainStore.config.dhcp) {
 					await copyText(v4);
 				} else {
 					await copyText(v4, "复制成功,联机后IP可能会变化");
@@ -937,7 +1355,7 @@
 				ElMessage.error("没有IPV4地址，无法复制");
 				return;
 			}
-			if (data.isStart || !mainStore.config.dhcp) {
+			if (activeNetworkRunning.value || !mainStore.config.dhcp) {
 				await copyText(v4);
 			} else {
 				await copyText(v4, "复制成功,联机后IP可能会变化");
@@ -1013,7 +1431,7 @@
 			getMemeberTimer && clearInterval(getMemeberTimer);
 			getMemeberTimer = setInterval(async () => {
 				const [error, member] = await ATJ(invoke<string>("get_members_by_cli"));
-				if(!data.isStart) {
+				if(!activeNetworkRunning.value) {
 					getMemeberTimer && clearInterval(getMemeberTimer);
 					getMemeberTimer = null;
 					ipReset();
@@ -1040,15 +1458,15 @@
 					let devName = /tun device ready. dev: (.*)/g.exec(event.payload as string)?.[1];
 					if (
 						devName &&
-						mainStore.config.enableNetCardMetric &&
-						mainStore.config.netCardMetricValue &&
-						mainStore.config.netCardMetricValue >= 1 &&
-						mainStore.config.netCardMetricValue <= 9999
+						mainStore.clientConfig.enableNetCardMetric &&
+						mainStore.clientConfig.netCardMetricValue &&
+						mainStore.clientConfig.netCardMetricValue >= 1 &&
+						mainStore.clientConfig.netCardMetricValue <= 9999
 					) {
 						try {
 							const output = await Command.create(
 								"netsh",
-								["interface", "ipv4", "set", "interface", devName, "metric=", `${mainStore.config.netCardMetricValue}`],
+						["interface", "ipv4", "set", "interface", devName, "metric=", `${mainStore.clientConfig.netCardMetricValue}`],
 								{
 									encoding: "gb2312"
 								}
@@ -1126,8 +1544,12 @@
 		if (!coreVersion && isClick) {
 			ElMessage.error("获取失败");
 		}
-		data.coreVersion = (coreVersion as string).replace("easytier-core ", "");
+		const rawVersion = String(coreVersion || "").replace("easytier-core ", "");
+		data.coreVersionFull = rawVersion || "-";
+		data.coreVersion = /\d+\.\d+\.\d+/.exec(rawVersion)?.[0] || rawVersion;
 	};
+
+	const coreVersionDisplay = computed(() => (mainStore.multiNetworkMode ? data.coreVersion : data.coreVersionFull));
 
 	const haveNewCoreVersion = computed<boolean>(() => {
 		if (!data.coreVersion) return false;
@@ -1212,7 +1634,7 @@
 			const [isNeedUpdate, downloadUrl, latestVersionFileName] = await checkUpdate();
 
 			if (isNeedUpdate) {
-				await reset();
+				await stopAllNetworks();
 				// console.error(downloadUrl);
 				if (unlistenDownload) {
 					await unlistenDownload();
@@ -1255,27 +1677,35 @@
 
 	const handleAutoStartByTask = async () => {
 		if (import.meta.env.DEV) return ElMessage.warning("开发环境不支持开机自启");
-		await invoke("spawn_autostart", { enabled: !mainStore.config.autoStart });
+		await invoke("spawn_autostart", { enabled: !mainStore.clientConfig.autoStart });
 		const is_enable_by_task = (await invoke("autostart_is_enabled")) as boolean;
-		mainStore.config.autoStart = is_enable_by_task;
+		mainStore.clientConfig.autoStart = is_enable_by_task;
 	};
 
 	const compatibleInitAutoStart = async () => {
+		// 复用已持久化的开机自启选项作为用户意图，避免 RunOnce 被系统消费后误判为关闭。
+		const userWantsAutoStart = Boolean(mainStore.clientConfig.autoStart);
 		try {
-			let is_enable_by_task = (await invoke("autostart_is_enabled")) as boolean;
-			if (is_enable_by_task) {
-				// 每次打开Exe重新加载一次开机自启，因为可能路径变了
-				if (import.meta.env.DEV) return ElMessage.warning("开发环境不支持开机自启");
-				await invoke("spawn_autostart", { enabled: false });
+			const existingAutoStart = (await invoke("autostart_is_enabled")) as boolean;
+			const shouldEnableAutoStart = userWantsAutoStart || existingAutoStart;
+			if (shouldEnableAutoStart) {
+				// 每次打开Exe重新写入三种入口，确保路径变化后仍然有效，并补回 RunOnce。
+				if (import.meta.env.DEV) {
+					mainStore.clientConfig.autoStart = true;
+					return ElMessage.warning("开发环境不支持开机自启");
+				}
 				await invoke("spawn_autostart", { enabled: true });
+				const refreshedAutoStart = (await invoke("autostart_is_enabled")) as boolean;
+				if (!refreshedAutoStart) console.warn("开机自启入口写入失败，下次启动时将继续重试");
+				// 保留用户勾选意图，即使本次写入因权限不足失败也要在下次启动重试。
+				mainStore.clientConfig.autoStart = true;
+				return;
 			}
-			is_enable_by_task = (await invoke("autostart_is_enabled")) as boolean;
-			mainStore.config.autoStart = is_enable_by_task;
+			mainStore.clientConfig.autoStart = false;
 		} catch (err) {
 			console.error(err);
-			await invoke("spawn_autostart", { enabled: false });
-			const is_enable_by_task = (await invoke("autostart_is_enabled")) as boolean;
-			mainStore.config.autoStart = is_enable_by_task;
+			// 已经勾选时保留意图，避免一次检测异常导致开机自启被关闭。
+			mainStore.clientConfig.autoStart = userWantsAutoStart;
 		}
 	};
 
@@ -1298,10 +1728,18 @@
 	// };
 
 	const initConnectAfterStart = async () => {
-		if (mainStore.config.connectAfterStart && data.coreVersion) {
-			await reset();
-			await handleConnection();
+		if (!data.coreVersion || !mainStore.clientConfig.connectAfterStart) return;
+		const previous = activeNetworkId.value;
+		const profiles = mainStore.multiNetworkMode
+			? mainStore.networkProfiles
+			: mainStore.networkProfiles.filter(profile => profile.id === activeNetworkId.value);
+		for (const profile of profiles) {
+			await selectNetwork(profile.id);
+			if (!networkRuntimes[profile.id] || networkRuntimes[profile.id].status === "stopped") {
+				await startActiveNetwork();
+			}
 		}
+		if (previous) await selectNetwork(previous);
 	};
 
 	// 多选serverUrl兼容
@@ -1345,7 +1783,14 @@
 						// 如果同时开启kcp代理和quic代理，则禁用quic代理
 						guiJson.enableQuicProxy = false;
 					}
+					const clientOverrides = ["autoStart", "connectAfterStart", "enablePreventSleep", "enableNetCardMetric", "netCardMetricValue"];
+					const nextClientConfig = { ...mainStore.clientConfig };
+					for (const key of clientOverrides) {
+						if (guiJson[key] !== undefined) (nextClientConfig as Record<string, any>)[key] = guiJson[key];
+						delete guiJson[key];
+					}
 					mainStore.$patch({
+						clientConfig: nextClientConfig,
 						config: {
 							...mainStore.config,
 							...guiJson,
@@ -1383,7 +1828,7 @@
 	};
 
 	const initPreventSleep = async () => {
-		if (mainStore.config.enablePreventSleep) {
+		if (mainStore.clientConfig.enablePreventSleep) {
 			preventSleep();
 		}
 	};
@@ -1414,6 +1859,8 @@
 	let cidrTimer: number | null = null;
 
 	onMounted(async () => {
+		initializeNetworkProfiles();
+		await listenNetworkEvents();
 		await compatibleInitServerUrl();
 		await initGuiJson();
 		await compatibleInitAutoStart();
@@ -1447,6 +1894,9 @@
 	});
 
 	onBeforeUnmount(() => {
+		stopAllNetworks();
+		unlistenNetworkOutput && unlistenNetworkOutput();
+		unlistenNetworkExit && unlistenNetworkExit();
 		unListenAll();
 		listenObj.unListenReleaseList && listenObj.unListenReleaseList();
 		listenObj.unListenStartStopServer && listenObj.unListenStartStopServer();
@@ -1467,6 +1917,11 @@
 					const resourceDir = await getResourceDir();
 					const configPath = await join(resourceDir, mainStore.configPath);
 					args.push("-c", configPath);
+					if (mainStore.multiNetworkMode && activeNetworkId.value) {
+						args.push("--instance-name", activeNetworkId.value);
+						const networkDeviceName = getNetworkDeviceName();
+						if (mainStore.config.devName && networkDeviceName) args.push("--dev-name", networkDeviceName);
+					}
 					return args;
 				} else {
 					const appWindow = getCurrentWindow();
@@ -1508,7 +1963,7 @@
 		if (mainStore.config.networkPassword) {
 			args.push("--network-secret", mainStore.config.networkPassword);
 		}
-		if (mainStore.config.ipv4) {
+		if (mainStore.config.ipv4 && !mainStore.config.dhcp) {
 			args.push("--ipv4", mainStore.config.ipv4.trim());
 		}
 		if (mainStore.config.serverUrl) {
@@ -1529,20 +1984,12 @@
 		}
 		if (mainStore.config.disbleListenner) {
 			args.push("--no-listener");
+		} else {
+			// 加入者不再手动填写监听地址，0 让内核为每次启动选择可用端口。
+			args.push("-l", "0");
 		}
-		if (!mainStore.config.disbleListenner && mainStore.config.enableCustomListener && mainStore.config.customListenerData) {
-			const customListener = mainStore.config.customListenerData
-				.trim()
-				.split("\n")
-				.map(el => el.trim())
-				.filter(el => el);
-			if (customListener.length > 0) {
-				args.push("-l", ...customListener);
-			}
-		}
-
-		if (!mainStore.config.disbleListenner && !mainStore.config.enableCustomListener && mainStore.config.port) {
-			args.push("-l", mainStore.config.port);
+		if (mainStore.multiNetworkMode && activeNetworkId.value) {
+			args.push("--instance-name", activeNetworkId.value);
 		}
 		if (mainStore.cidrEnable && mainStore.config.proxyNetworks) {
 			let formatProxyNetworks = mainStore.config.proxyNetworks.trim().split("\n");
@@ -1585,8 +2032,9 @@
 		if (mainStore.config.saveErrorLog) {
 			args.push("--file-log-level", mainStore.config.logLevel, "--file-log-dir", import.meta.env.VITE_LOG_PATH);
 		}
-		if (mainStore.config.devName && mainStore.config.devNameValue) {
-			args.push("--dev-name", mainStore.config.devNameValue);
+		const networkDeviceName = getNetworkDeviceName();
+		if (mainStore.config.devName && networkDeviceName) {
+			args.push("--dev-name", networkDeviceName);
 		}
 		if (mainStore.config.compression && mainStore.config.compression != "none") {
 			args.push("--compression", mainStore.config.compression);
@@ -1663,7 +2111,6 @@
 	};
 
 	const reset = async () => {
-		data.isStart = false;
 		const memberDialog = await getAllWebviewWindows();
 		const memberDialogs = memberDialog.filter(item => item.label === "member");
 		if (memberDialogs && memberDialogs.length > 0) {
@@ -1675,34 +2122,15 @@
 				}
 			}
 		}
-		await unListenAll();
-		await ipReset();
+		await stopNetwork(activeNetworkId.value);
 	};
 
 	const handleConnection = async () => {
-		if (data.isStart) {
+		if (networkRuntimes[activeNetworkId.value]?.status === "starting" || networkRuntimes[activeNetworkId.value]?.status === "running") {
 			await reset();
-		} else {
-			await setTrayTooltip(tray, "请求联机中...");
-			const args = await getArgs();
-			if (!args || args.length <= 0) {
-				await reset();
-				return;
-			}
-			if (args[0] === "-c") {
-				ElMessage.warning({
-					message: "使用配置文件中.",
-					duration: 5000
-				});
-			}
-			data.log = ""; //清空日志
-			data.startLoading = true;
-			await unListenAll();
-			await listenObj.listenOutput();
-			await invoke("run_command", {
-				args
-			});
+			return;
 		}
+		await startActiveNetwork();
 	};
 
 	//configStart
@@ -1750,15 +2178,12 @@
 					customListenerData,
 					devName,
 					devNameValue,
-					enableNetCardMetric,
-					netCardMetricValue,
 					disableEncryption,
 					multiThread,
 					latencyfirst,
 					disableUdpHolePunching,
 					relayAllPeerrpc,
 					compression,
-					enablePreventSleep,
 					enableKcpProxy,
 					disableKcpInput,
 					enableQuicProxy,
@@ -1784,15 +2209,12 @@
 								customListenerData,
 								devName,
 								devNameValue,
-								enableNetCardMetric,
-								netCardMetricValue,
 								disableEncryption,
 								multiThread,
 								latencyfirst,
 								disableUdpHolePunching,
 								relayAllPeerrpc,
 								compression,
-								enablePreventSleep,
 								enableKcpProxy,
 								disableKcpInput,
 								enableQuicProxy,
@@ -1926,7 +2348,7 @@
 	};
 
 	const handleReconnect = async () => {
-		if (data.isStart) {
+		if (activeNetworkRunning.value) {
 			ElMessage.info({
 				message: "正在重新联机...",
 				duration: 2200
@@ -1969,7 +2391,7 @@
 		const base64U8Arrray = await readFile(path, { baseDir: BaseDirectory.Resource });
 		const decoder = new TextDecoder("utf-8");
 		try {
-			if (data.isStart) {
+			if (activeNetworkRunning.value) {
 				ElMessage.warning("停止联机..");
 				await reset();
 			}
@@ -2042,9 +2464,13 @@
 	};
 
 	const handleShowMemberDialog = async () => {
-		if (!data.isStart) {
+		if (!activeNetworkRunning.value) {
 			return ElMessage.warning("请先启动联机");
 		}
+		localStorage.setItem(
+			"easytier.active-network-runtime",
+			JSON.stringify({ networkId: activeNetworkId.value, rpcPort: networkRuntimes[activeNetworkId.value]?.rpcPort || 0 })
+		);
 		// if (!mainStore.config.ipv4) {
 		// 	return ElMessage.warning("请等待获取IP");
 		// }
@@ -2091,6 +2517,10 @@
 	};
 
 	const handleShowCidrDialog = async () => {
+		localStorage.setItem(
+			"easytier.active-network-runtime",
+			JSON.stringify({ networkId: activeNetworkId.value, rpcPort: networkRuntimes[activeNetworkId.value]?.rpcPort || 0 })
+		);
 		await etWindows(
 			"cidr",
 			{
@@ -2104,7 +2534,7 @@
 				data.cidrVisible = true;
 				cidrTimer && clearInterval(cidrTimer);
 				cidrTimer = setInterval(() => {
-					appWindow.emitTo({ kind: "WebviewWindow", label: "cidr" }, "route", data.isStart);
+				appWindow.emitTo({ kind: "WebviewWindow", label: "cidr" }, "route", activeNetworkRunning.value);
 				}, 650);
 			},
 			() => {
@@ -2115,6 +2545,7 @@
 	};
 
 	const handleShowAdvanceDialog = async () => {
+		saveActiveProfile();
 		await etWindows(
 			"advance",
 			{

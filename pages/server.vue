@@ -11,7 +11,7 @@
 				class="full-label full-content !mb-[0] !flex h-full flex-col overflow-hidden"
 			>
 				<template #label>
-					<div class="flex items-center gap-[10px]">
+					<div class="flex flex-wrap items-center gap-x-[12px] gap-y-[4px]">
 						白名单
 						<ElSwitch
 							v-model="mainStore.serverConfig.enableWhiteList"
@@ -20,43 +20,47 @@
 							inactive-text="禁用"
 						></ElSwitch>
 
-						<div class="ml-auto">
-							<ElTooltip
-								placement="top"
-								content="打开软件的时候，就会开启这个自建服务"
+						<ElTooltip
+							placement="top"
+							content="打开软件的时候，就会开启这个自建服务"
+						>
+							<ElCheckbox v-model="mainStore.serverConfig.autoStart">自动启动</ElCheckbox>
+						</ElTooltip>
+						<ElTooltip
+							placement="top"
+							content="启用后，不允许使用了与本网络不同的房间名和密码的节点通过本节点进行握手或中转"
+						>
+							<ElCheckbox
+								@click.stop="handlePrivateModeClick"
+								:model-value="mainStore.serverConfig.privateMode"
 							>
-								<ElCheckbox v-model="mainStore.serverConfig.autoStart">自动启动</ElCheckbox>
-							</ElTooltip>
-							<ElTooltip
-								placement="top"
-								content="启用后，不允许使用了与本网络不同的房间名和密码的节点通过本节点进行握手或中转"
-							>
-								<ElCheckbox
-									@click.stop="handlePrivateModeClick"
-									:model-value="mainStore.serverConfig.privateMode"
-								>
-									私有模式
-								</ElCheckbox>
-							</ElTooltip>
-							<ElTooltip
-								placement="top"
-								content="帮助其他虚拟网建立P2P链接"
-							>
-								<ElCheckbox v-model="mainStore.serverConfig.relayAllPeerrpc">转发所有对等节点的RPC数据包</ElCheckbox>
-							</ElTooltip>
-							<ElTooltip
-								placement="top"
-								content="持有公网 IPv6 前缀时开启，让同网络下其他节点自动获取独立公网地址"
-							>
-								<ElCheckbox v-model="mainStore.serverConfig.ipv6PublicAddrProvider">公网IPv6地址前缀提供</ElCheckbox>
-							</ElTooltip>
-							<ElTooltip
-								placement="top"
-								content="禁止节点转发 relay 数据流量而保留控制面功能，适用于不希望本节点承担中继带宽的场景"
-							>
-								<ElCheckbox v-model="mainStore.serverConfig.disableRelayData">禁用Relay数据转发</ElCheckbox>
-							</ElTooltip>
-						</div>
+								私有模式
+							</ElCheckbox>
+						</ElTooltip>
+						<ElTooltip
+							placement="top"
+							content="帮助其他虚拟网建立P2P链接"
+						>
+							<ElCheckbox v-model="mainStore.serverConfig.relayAllPeerrpc">转发所有对等节点的RPC数据包</ElCheckbox>
+						</ElTooltip>
+						<ElTooltip
+							placement="top"
+							content="持有公网 IPv6 前缀时开启，让同网络下其他节点自动获取独立公网地址"
+						>
+							<ElCheckbox v-model="mainStore.serverConfig.ipv6PublicAddrProvider">公网IPv6地址前缀提供</ElCheckbox>
+						</ElTooltip>
+						<ElTooltip
+							placement="top"
+							content="禁止节点转发 relay 数据流量而保留控制面功能，适用于不希望本节点承担中继带宽的场景"
+						>
+							<ElCheckbox v-model="mainStore.serverConfig.disableRelayData">禁用Relay数据转发</ElCheckbox>
+						</ElTooltip>
+						<ElTooltip
+							placement="top"
+							content="为加入该服务器的节点自动分配虚拟网络 IP"
+						>
+							<ElCheckbox v-model="mainStore.serverConfig.dhcp">自动分配IP</ElCheckbox>
+						</ElTooltip>
 					</div>
 				</template>
 				<div class="flex h-full w-full flex-col overflow-hidden">

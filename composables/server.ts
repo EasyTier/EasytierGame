@@ -6,6 +6,7 @@ export const getServerArgs = () => {
 		mainStore.serverConfig.port = "11010";
 	}
 	args.push("-l", mainStore.serverConfig.port);
+	args.push("--dhcp", mainStore.serverConfig.dhcp ? "true" : "false");
 	if (mainStore.serverConfig.relayAllPeerrpc) {
 		args.push("--relay-all-peer-rpc");
 	}

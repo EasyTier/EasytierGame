@@ -50,6 +50,71 @@ html.dark body {
 	flex: 1;
 }
 
+.network-inline {
+	display: flex;
+	flex: 1 1 auto;
+	min-width: 0;
+	align-items: center;
+	gap: 5px;
+}
+
+.server-label {
+	white-space: nowrap;
+	font-size: 12px;
+}
+
+.header-status-row {
+	width: 100%;
+	flex-wrap: nowrap !important;
+	column-gap: 5px;
+	min-width: 0;
+}
+
+.network-inline .el-select {
+	flex: 1 1 auto;
+	width: auto;
+	min-width: 0;
+}
+
+.network-inline .el-select .el-input__wrapper {
+	padding: 0 5px;
+}
+
+.network-inline .el-select .el-input__inner {
+	font-size: 11px;
+}
+
+.network-menu-button {
+	width: 18px;
+	height: 18px;
+	padding: 2px;
+}
+
+.network-menu-button .el-icon {
+	font-size: 10px;
+}
+
+.network-version {
+	flex: 0 1 92px;
+	min-width: 0;
+}
+
+.core-management-button {
+	padding: 4px 7px !important;
+	font-size: 11px;
+}
+
+.multi-network-setting {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	width: fit-content;
+	padding: 2px 7px 2px 4px;
+	border: 1px solid #e6a23c;
+	border-radius: 5px;
+	background: #fdf6ec;
+}
+
 .el-select__selection {
 	/* display: none!important; */
 	min-height: 20px!important;

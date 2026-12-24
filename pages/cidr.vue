@@ -65,9 +65,20 @@
 		isRunning: false
 	});
 
+	const queryNetwork = async () => {
+		try {
+			const runtime = JSON.parse(localStorage.getItem("easytier.active-network-runtime") || "{}") as { rpcPort?: number };
+			return runtime.rpcPort
+				? invoke<string>("get_network_cli", { rpc_port: runtime.rpcPort, action: "route" })
+				: invoke<string>("get_route_by_cli");
+		} catch {
+			return invoke<string>("get_route_by_cli");
+		}
+	};
+
 	const listenOutput = async () => {
 		data.isRunning = true;
-		const [error, member] = await ATJ(invoke<string>("get_route_by_cli"));
+		const [error, member] = await ATJ(queryNetwork());
 		data.isRunning = false;
 		if(!member) return;
 		if (error) {

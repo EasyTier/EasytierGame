@@ -9,9 +9,19 @@ const releaseDirEasytier = `${releaseDir}/easytier/`;
 const releaseExe = `${releaseDir}/easytier-game.exe`;
 const releaseHelp = `${releaseDir}/帮助.txt`;
 const releaseUninstall = `${releaseDir}/uninstall.exe`;
-const deleteEasytierFiles = ["logs/", "guiLogs/", "cache/"];
 const releaseZipDir = "./release";
 const releaseZip = `${releaseZipDir}/${fileName}`;
+const runtimeRootFiles = [
+	"clear_local_data.bat",
+	"config_template.json",
+	"easytier-cli.exe",
+	"easytier-core.exe",
+	"Packet.dll",
+	"README.md",
+	"WinDivert64.sys",
+	"wintun.dll"
+];
+const runtimeDirectories = ["config", "icons", "tool"];
 
 const fs = require("fs");
 const path = require("path");
@@ -50,9 +60,6 @@ archive.on("error", function (err) {
 	throw err;
 });
 
-for (const f of deleteEasytierFiles) {
-	fs.rmSync(path.join(__dirname, releaseDirEasytier + f), { recursive: true, force: true });
-}
 const r = path.join(__dirname, releaseZipDir);
 if (!fs.existsSync(r)) {
 	fs.mkdirSync(r);
@@ -64,5 +71,19 @@ archive
 	.append(fs.createReadStream(path.join(__dirname, releaseExe)), { name: "easytier-game.exe" })
 	.append(fs.createReadStream(path.join(__dirname, releaseHelp)), { name: "帮助.txt" })
 	.append(fs.createReadStream(path.join(__dirname, releaseUninstall)), { name: "uninstall.exe" })
-	.directory(path.join(__dirname, releaseDirEasytier), "easytier")
-	.finalize();
+
+for (const file of runtimeRootFiles) {
+	const source = path.join(__dirname, releaseDirEasytier, file);
+	if (fs.existsSync(source)) {
+		archive.file(source, { name: `easytier/${file}` });
+	}
+}
+
+for (const directory of runtimeDirectories) {
+	const source = path.join(__dirname, releaseDirEasytier, directory);
+	if (fs.existsSync(source)) {
+		archive.directory(source, `easytier/${directory}`);
+	}
+}
+
+archive.finalize();
